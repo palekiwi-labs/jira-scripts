@@ -141,12 +141,13 @@ get_sprint_by_number() {
 
 # Fetch and format issues
 fetch_done_issues() {
-    local sprint_id="$1"
+    local board_id="$1"
+    local sprint_id="$2"
     
-    echo -e "${YELLOW}Fetching done issues from sprint $sprint_id...${NC}" >&2
+    echo -e "${YELLOW}Fetching done issues from sprint $sprint_id on board $board_id...${NC}" >&2
     
     local issues
-    issues=$(jira_request "/sprint/${sprint_id}/issue?maxResults=100&fields=summary,assignee,status")
+    issues=$(jira_request "/board/${board_id}/sprint/${sprint_id}/issue?maxResults=100&fields=summary,assignee,status")
     
     # Filter for "Done" status and format output
     echo "$issues" | jq -r '
@@ -203,7 +204,7 @@ main() {
     
     # Fetch and display issues
     echo ""
-    fetch_done_issues "$sprint_id"
+    fetch_done_issues "$board_id" "$sprint_id"
 }
 
 # Run main function if script is executed directly
