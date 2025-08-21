@@ -147,13 +147,33 @@ fetch_done_issues() {
     echo -e "${YELLOW}Fetching done issues from sprint $sprint_id on board $board_id...${NC}" >&2
     
     local issues
-    issues=$(jira_request "/board/${board_id}/sprint/${sprint_id}/issue?maxResults=100&fields=summary,assignee,status")
+    issues=$(jira_request "/board/${board_id}/sprint/${sprint_id}/issue?maxResults=100&fields=summary,assignee,status,parent")
     
-    # Filter for "Done" status and format output
+    # Filter for "Done" status and group by parent
     echo "$issues" | jq -r '
-        .issues[] 
-        | select(.fields.status.name == "Done" or .fields.status.name == "Closed" or .fields.status.statusCategory.key == "done")
-        | "\(.fields.summary) (\(.fields.assignee.displayName // "Unassigned"))"
+        [.issues[] | select(.fields.status.name == "Done" or .fields.status.name == "Closed" or .fields.status.statusCategory.key == "done")] as $done_issues |
+        
+        # Group by parent
+        ($done_issues | group_by(.fields.parent.fields.summary // "")) as $grouped |
+        
+        # Process each group
+        $grouped[] |
+        if .[0].fields.parent then
+            # Has parent - show parent title and indented children
+            "\n[\(.[0].fields.parent.fields.summary)]",
+            (.[] | "* \(.fields.summary) (\(.fields.assignee.displayName // "Unassigned"))")
+        else
+            # No parent - collect for misc section
+            empty
+        end,
+        
+        # Add misc section for items without parent
+        if ($grouped | map(select(.[0].fields.parent == null)) | length > 0) then
+            "\nMisc:",
+            ($grouped | map(select(.[0].fields.parent == null))[] | .[] | "* \(.fields.summary) (\(.fields.assignee.displayName // "Unassigned"))")
+        else
+            empty
+        end
     '
     
     local count
