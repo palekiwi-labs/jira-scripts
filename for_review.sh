@@ -27,6 +27,7 @@ show_help() {
     echo "OPTIONS:"
     echo "  -h, --help     Show this help message"
     echo "  -b, --board    Board ID (requires JIRA_BOARD_ID env var if not specified)"
+    echo "  -q, --quiet    Output only the issue list (no progress messages) for piping"
     echo ""
     echo "ARGUMENTS:"
     echo "  SPRINT_NUMBER  Optional sprint number. If not provided, uses current active sprint"
@@ -41,6 +42,8 @@ show_help() {
     echo "  $0              # Current sprint"
     echo "  $0 123          # Sprint number 123"
     echo "  $0 -b 5 123     # Sprint 123 from board 5"
+    echo "  $0 -q | xclip   # Copy to clipboard (Linux X11)"
+    echo "  $0 -q | wl-copy # Copy to clipboard (Linux Wayland)"
 }
 
 # Check dependencies
@@ -93,8 +96,11 @@ jira_request() {
 # Get current active sprint ID
 get_current_sprint() {
     local board_id="$1"
+    local quiet="$2"
     
-    echo -e "${YELLOW}Fetching current active sprint...${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        echo -e "${YELLOW}Fetching current active sprint...${NC}" >&2
+    fi
     
     local sprints
     sprints=$(jira_request "/board/${board_id}/sprint?state=active")
@@ -107,9 +113,11 @@ get_current_sprint() {
         exit 1
     fi
     
-    local sprint_name
-    sprint_name=$(echo "$sprints" | jq -r '.values[0].name // "Unknown"')
-    echo -e "${GREEN}Found active sprint: $sprint_name (ID: $sprint_id)${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        local sprint_name
+        sprint_name=$(echo "$sprints" | jq -r '.values[0].name // "Unknown"')
+        echo -e "${GREEN}Found active sprint: $sprint_name (ID: $sprint_id)${NC}" >&2
+    fi
     
     echo "$sprint_id"
 }
@@ -118,8 +126,11 @@ get_current_sprint() {
 get_sprint_by_number() {
     local board_id="$1"
     local sprint_number="$2"
+    local quiet="$3"
     
-    echo -e "${YELLOW}Searching for sprint $sprint_number...${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        echo -e "${YELLOW}Searching for sprint $sprint_number...${NC}" >&2
+    fi
     
     local sprints
     sprints=$(jira_request "/board/${board_id}/sprint?maxResults=100")
@@ -132,9 +143,11 @@ get_sprint_by_number() {
         exit 1
     fi
     
-    local sprint_name
-    sprint_name=$(echo "$sprints" | jq -r --arg id "$sprint_id" '.values[] | select(.id == ($id | tonumber)) | .name')
-    echo -e "${GREEN}Found sprint: $sprint_name (ID: $sprint_id)${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        local sprint_name
+        sprint_name=$(echo "$sprints" | jq -r --arg id "$sprint_id" '.values[] | select(.id == ($id | tonumber)) | .name')
+        echo -e "${GREEN}Found sprint: $sprint_name (ID: $sprint_id)${NC}" >&2
+    fi
     
     echo "$sprint_id"
 }
@@ -143,14 +156,18 @@ get_sprint_by_number() {
 fetch_done_issues() {
     local board_id="$1"
     local sprint_id="$2"
+    local quiet="$3"
     
-    echo -e "${YELLOW}Fetching done issues from sprint $sprint_id on board $board_id...${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        echo -e "${YELLOW}Fetching done issues from sprint $sprint_id on board $board_id...${NC}" >&2
+    fi
     
     local issues
     issues=$(jira_request "/board/${board_id}/sprint/${sprint_id}/issue?maxResults=100&fields=summary,assignee,status,parent")
     
     # Filter for "Done" status and group by parent
-    echo "$issues" | jq -r '
+    local output
+    output=$(echo "$issues" | jq -r '
         [.issues[] | select(.fields.status.name == "Done" or .fields.status.name == "Closed" or .fields.status.statusCategory.key == "done")] as $done_issues |
         
         # Group by parent
@@ -174,18 +191,23 @@ fetch_done_issues() {
         else
             empty
         end
-    '
+    ')
     
-    local count
-    count=$(echo "$issues" | jq '[.issues[] | select(.fields.status.name == "Done" or .fields.status.name == "Closed" or .fields.status.statusCategory.key == "done")] | length')
+    # Output the formatted list
+    echo "$output"
     
-    echo -e "${GREEN}Found $count done issues${NC}" >&2
+    if [ "$quiet" != "true" ]; then
+        local count
+        count=$(echo "$issues" | jq '[.issues[] | select(.fields.status.name == "Done" or .fields.status.name == "Closed" or .fields.status.statusCategory.key == "done")] | length')
+        echo -e "${GREEN}Found $count done issues${NC}" >&2
+    fi
 }
 
 # Main function
 main() {
     local board_id="$JIRA_BOARD_ID"
     local sprint_number=""
+    local quiet="false"
     
     # Parse command line arguments
     while [[ $# -gt 0 ]]; do
@@ -197,6 +219,10 @@ main() {
             -b|--board)
                 board_id="$2"
                 shift 2
+                ;;
+            -q|--quiet)
+                quiet="true"
+                shift
                 ;;
             -*)
                 echo -e "${RED}Unknown option: $1${NC}" >&2
@@ -217,14 +243,16 @@ main() {
     # Get sprint ID
     local sprint_id
     if [ -n "$sprint_number" ]; then
-        sprint_id=$(get_sprint_by_number "$board_id" "$sprint_number")
+        sprint_id=$(get_sprint_by_number "$board_id" "$sprint_number" "$quiet")
     else
-        sprint_id=$(get_current_sprint "$board_id")
+        sprint_id=$(get_current_sprint "$board_id" "$quiet")
     fi
     
     # Fetch and display issues
-    echo ""
-    fetch_done_issues "$board_id" "$sprint_id"
+    if [ "$quiet" != "true" ]; then
+        echo ""
+    fi
+    fetch_done_issues "$board_id" "$sprint_id" "$quiet"
 }
 
 # Run main function if script is executed directly
