@@ -6,11 +6,11 @@
 
 set -euo pipefail
 
-# Configuration - Set these environment variables or modify here
-JIRA_URL="${JIRA_URL:-https://your-domain.atlassian.net}"
-JIRA_EMAIL="${JIRA_EMAIL:-your-email@example.com}"
-JIRA_TOKEN="${JIRA_TOKEN:-your-api-token}"
-JIRA_BOARD_ID="${JIRA_BOARD_ID:-1}"  # Your board ID
+# Configuration - Read from environment variables
+JIRA_URL="${JIRA_URL}"
+JIRA_EMAIL="${JIRA_EMAIL}"
+JIRA_TOKEN="${JIRA_TOKEN}"
+JIRA_BOARD_ID="${JIRA_BOARD_ID}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -26,7 +26,7 @@ show_help() {
     echo ""
     echo "OPTIONS:"
     echo "  -h, --help     Show this help message"
-    echo "  -b, --board    Board ID (default: $JIRA_BOARD_ID)"
+    echo "  -b, --board    Board ID (requires JIRA_BOARD_ID env var if not specified)"
     echo ""
     echo "ARGUMENTS:"
     echo "  SPRINT_NUMBER  Optional sprint number. If not provided, uses current active sprint"
@@ -35,7 +35,7 @@ show_help() {
     echo "  JIRA_URL       Jira instance URL (required)"
     echo "  JIRA_EMAIL     Your Jira email (required)"
     echo "  JIRA_TOKEN     Your Jira API token (required)"
-    echo "  JIRA_BOARD_ID  Board ID (optional, default: 1)"
+    echo "  JIRA_BOARD_ID  Board ID (required)"
     echo ""
     echo "Example:"
     echo "  $0              # Current sprint"
@@ -61,15 +61,16 @@ check_dependencies() {
 
 # Validate configuration
 validate_config() {
-    if [ -z "$JIRA_URL" ] || [ -z "$JIRA_EMAIL" ] || [ -z "$JIRA_TOKEN" ]; then
+    if [ -z "$JIRA_URL" ] || [ -z "$JIRA_EMAIL" ] || [ -z "$JIRA_TOKEN" ] || [ -z "$JIRA_BOARD_ID" ]; then
         echo -e "${RED}Error: Missing required configuration${NC}" >&2
         echo "Please set the following environment variables:" >&2
-        echo "  JIRA_URL, JIRA_EMAIL, JIRA_TOKEN" >&2
+        echo "  JIRA_URL, JIRA_EMAIL, JIRA_TOKEN, JIRA_BOARD_ID" >&2
         echo "" >&2
         echo "Example:" >&2
         echo "  export JIRA_URL='https://your-domain.atlassian.net'" >&2
         echo "  export JIRA_EMAIL='your-email@example.com'" >&2
         echo "  export JIRA_TOKEN='your-api-token'" >&2
+        echo "  export JIRA_BOARD_ID='1'" >&2
         exit 1
     fi
 }
